@@ -1,0 +1,15 @@
+# Segredos: a chave entra no container pelo --env-file, não pela imagem
+.env
+.env.*
+
+# Arquivos que a API não usa
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.git/
+.gitignore
+.dockerignore
+Dockerfile
+LEIAME.txt
+dsa_cliente_api.py
