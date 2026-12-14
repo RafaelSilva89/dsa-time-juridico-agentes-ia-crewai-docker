@@ -94,12 +94,9 @@ O time de agentes é **o mesmo** do começo ao fim. O que evolui é **a forma de
 
 **Por que assim.** É o protótipo: confirma que o time funciona antes de investir no deploy. A limitação é que só quem tem o código e o ambiente Python instalados consegue usá-lo.
 
-<details>
-<summary>📸 <b>Ver a saída completa do teste local</b> (imagem longa)</summary>
+📸 **O teste local completo**, de cima para baixo: o Pesquisador consulta o DuckDuckGo e a Wikipedia, o Assistente Jurídico organiza o material, o Criador de Relatórios escreve o texto e o resultado final é impresso em branco.
 
 ![Saída do teste local no terminal, com o trabalho de cada agente e o relatório final](imagens/saida_terminal_1.png)
-
-</details>
 
 ---
 
@@ -109,17 +106,28 @@ O time de agentes é **o mesmo** do começo ao fim. O que evolui é **a forma de
 
 **O que acrescenta.** Uma porta de entrada: em vez de abrir o código para mudar o tema, qualquer programa pode enviá-lo por HTTP e receber o relatório.
 
-**Conceito.** Uma **API** é um ponto de contato entre programas. *Analogia:* o garçom de um restaurante, que leva o pedido à cozinha e traz o prato, sem o cliente precisar saber cozinhar. O **FastAPI** é a biblioteca Python usada para criar essa API.
+#### FastAPI em linguagem simples
 
-**Como o código faz.**
+Uma **API** é um ponto de contato entre programas. Pense em um restaurante: você não entra na cozinha para pedir o prato, você fala com o **garçom**. Ele anota o pedido, confere se está completo, leva à cozinha e traz o prato pronto.
 
-| Trecho | O que faz |
+Neste projeto, a cozinha é o time de agentes e o garçom é o `app.py`, criado com **FastAPI**, uma biblioteca Python para construir APIs.
+
+![Como o FastAPI recebe, confere, aciona os agentes e devolve a resposta, com o código do app.py traduzido](imagens/fastapi-explicado.svg)
+
+**Como ler o desenho:**
+
+1. **O que ele faz com cada pedido.** Recebe o tema, confere, aciona os agentes e devolve o relatório.
+2. **O código traduzido.** São poucas linhas, e cada uma tem um papel na história do restaurante. A função `dsa_execute_time_agentes` é a mesma da etapa 1, reaproveitada.
+3. **Pedido certo × pedido errado.** A conferência é automática: se faltar o campo `topic`, o FastAPI recusa o pedido **antes** de acionar os agentes, sem gastar créditos da OpenAI.
+
+**O que trafega entre o cliente e a API** (formato JSON):
+
+| Direção | Conteúdo |
 |---|---|
-| `from dsa_time_agentes import dsa_execute_time_agentes` | Reaproveita a função da etapa 1 |
-| `app = FastAPI()` | Cria a aplicação |
-| `class TopicRequest(BaseModel)` | Define o formato do pedido: um campo de texto chamado `topic`. Pedidos fora desse formato são recusados automaticamente |
-| `@app.post("/execute")` | Cria o endereço `/execute`, que recebe o tema |
-| `return {"result": resultado}` | Devolve o resultado, que o FastAPI converte em JSON |
+| Pedido → | `{"topic": "Jurisprudência de prisão em segunda instância no Brasil"}` |
+| ← Resposta | `{"result": {"raw": "Relatório sobre a Jurisprudência...", ...}}` |
+
+**Um bônus do FastAPI:** ele cria sozinho uma página de testes. Com a API no ar, abra `http://localhost:8000/docs` e envie um tema pelo navegador, sem escrever código.
 
 **Por que assim.** A lógica dos agentes fica em um arquivo e a comunicação em outro. Cada parte pode mudar sem quebrar a outra.
 
@@ -143,19 +151,25 @@ O time de agentes é **o mesmo** do começo ao fim. O que evolui é **a forma de
 | `EXPOSE 8000` | Documenta a porta usada pela API |
 | `CMD ["uvicorn", "app:app", ...]` | Inicia o Uvicorn quando o container sobe |
 
-#### O que é o Uvicorn
+#### Uvicorn em linguagem simples
+
+O FastAPI é o garçom, mas alguém precisa manter a porta aberta e receber quem chega. Esse é o papel do **Uvicorn**: um servidor que fica **sempre ligado, escutando a porta 8000**. Ele recebe cada pedido, entrega ao FastAPI e devolve a resposta ao cliente. Sem ele, o `app.py` seria só um arquivo parado.
+
+![O papel do Uvicorn: o caminho de um pedido, o atendimento em paralelo e o comando que inicia a API](imagens/uvicorn-explicado.svg)
+
+**Como ler o desenho:**
+
+1. **O caminho de um pedido.** O tema vai do cliente até os agentes, e o relatório faz o caminho inverso.
+2. **Fila × paralelo.** O Uvicorn recebe os pedidos e o FastAPI executa cada um em uma *thread* (uma linha de execução) separada. Assim, um pedido não precisa esperar o anterior terminar. O ganho está em atender **vários pedidos ao mesmo tempo**: o tempo de um único relatório continua dependendo dos agentes e do LLM.
+3. **O comando do `Dockerfile`.** Em `uvicorn app:app`, o primeiro `app` é o arquivo `app.py` e o segundo é a variável criada em `app = FastAPI()`.
+
+#### O que é o Uvicorn, em termos técnicos
 
 O Uvicorn é um servidor **ASGI** (*Asynchronous Server Gateway Interface*) ultrarrápido, baseado no framework `asyncio` e otimizado para desempenho com Python. Ele é utilizado para servir aplicações web assíncronas, como APIs desenvolvidas com FastAPI ou Starlette.
 
 Ele serve para lidar com requisições HTTP de forma eficiente, aproveitando recursos modernos de assincronia para suportar múltiplas conexões simultaneamente, com baixa latência e alto *throughput*. Além disso, permite o uso de WebSockets e outras funcionalidades assíncronas, sendo ideal para aplicações em tempo real.
 
 No contexto do deploy de uma API, o Uvicorn substitui servidores de desenvolvimento, como o nativo do Flask, e pode ser combinado com servidores como o Gunicorn para maior robustez e escalabilidade em produção.
-
-#### Por que usar o Uvicorn neste container
-
-O `app.py` define a API, mas precisa de alguém que fique **ligado, escutando a porta 8000** e entregando cada pedido a ele. Esse é o papel do Uvicorn. No comando `uvicorn app:app`, o primeiro `app` é o arquivo `app.py` e o segundo é a variável `app = FastAPI()`.
-
-Ele também permite **paralelizar o atendimento**: o Uvicorn recebe os pedidos e o FastAPI executa cada um em uma *thread* separada, sem que um novo pedido precise esperar o anterior terminar. O ganho está em atender **vários pedidos ao mesmo tempo**. O tempo de um único relatório continua dependendo dos agentes e do LLM.
 
 #### Quando a API está pronta
 
@@ -233,7 +247,7 @@ docker logs dsap1deploy          # confira a linha "Uvicorn running on..."
 python dsa_cliente_api.py        # consome a API (precisa da biblioteca requests)
 ```
 
-Com a API no ar, o FastAPI também oferece uma página de testes em `http://localhost:8000/docs`.
+Para parar e iniciar o container de novo:
 
 ```bash
 docker stop dsap1deploy          # para o container
@@ -260,6 +274,7 @@ docker start dsap1deploy         # inicia de novo, sem reconstruir
 - **IA generativa comete erros.** O relatório é um ponto de partida e não substitui a análise de um profissional do Direito. Confira sempre as fontes e as decisões citadas.
 - **A busca pode voltar vazia.** No teste local registrado acima, o DuckDuckGo não trouxe resultados e o Pesquisador recorreu à Wikipedia.
 - **Erros do time chegam com código `200`.** A função devolve a falha como texto, e o cliente mostra "Resposta inesperada da API". O detalhe aparece no campo `result` da resposta.
+- **O uso simultâneo não foi testado.** A API aceita pedidos em paralelo, mas todos usam os mesmos agentes, criados uma única vez quando ela inicia.
 - **A API não tem autenticação.** Está adequada para estudo local; em produção, precisaria de controle de acesso.
 
 ---
@@ -283,7 +298,7 @@ docker start dsap1deploy         # inicia de novo, sem reconstruir
 | **Raiz** | |
 | [`.gitignore`](.gitignore) | Mantém o `.env` e arquivos temporários fora do GitHub |
 | [`arquitetura-linkedin.svg`](arquitetura-linkedin.svg) · [`.png`](arquitetura-linkedin.png) | O desenho da arquitetura |
-| [`imagens/`](imagens) | Prints do teste local e do deploy em Docker |
+| [`imagens/`](imagens) | Prints do teste local e do deploy em Docker, e os desenhos que explicam o FastAPI e o Uvicorn |
 
 ---
 
